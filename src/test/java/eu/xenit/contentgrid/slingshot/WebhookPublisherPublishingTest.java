@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder.o
 import static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder.responseDefinition;
 import static com.github.tomakehurst.wiremock.client.WireMock.exactly;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -21,16 +22,13 @@ import java.util.Properties;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.boot.info.BuildProperties;
-import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 
-import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.matching.AnythingPattern;
 import com.github.tomakehurst.wiremock.matching.EqualToPattern;
 
@@ -81,12 +79,13 @@ public final class WebhookPublisherPublishingTest {
     }
 
     @Nested
-    @ExtendWith(SpringExtension.class)
-    @AutoConfigureWireMock(port = 0)
     public class InMemoryConfigProviderWithCustomerEndpointMockTest {
 
-        @Autowired
-        WireMockServer wireMock;
+        @RegisterExtension
+        static WireMockExtension wireMock = WireMockExtension.newInstance()
+                .options(wireMockConfig().dynamicPort())
+                .configureStaticDsl(true)
+                .build();
 
         @Test
         void when_webhookEndpointExists_expect_okAndAllCGHeaders() {
@@ -168,12 +167,13 @@ public final class WebhookPublisherPublishingTest {
     }
     
     @Nested
-    @ExtendWith(SpringExtension.class)
-    @AutoConfigureWireMock(port = 0)
     public class ApiConfigProviderWithCustomerEndpointMockTest {
 
-        @Autowired
-        WireMockServer wireMock;
+        @RegisterExtension
+        static WireMockExtension wireMock = WireMockExtension.newInstance()
+                .options(wireMockConfig().dynamicPort())
+                .configureStaticDsl(true)
+                .build();
         
         @Test
         void when_webhookEndpointExistsAndWebhookConfigHasUnkownField_expect_correctResponseDeserialization() {
@@ -361,12 +361,13 @@ public final class WebhookPublisherPublishingTest {
     }
     
     @Nested
-    @ExtendWith(SpringExtension.class)
-    @AutoConfigureWireMock(port = 0)
     public class MultipleConfigProvidersWithCustomerEndpointMockTest {
 
-        @Autowired
-        WireMockServer wireMock;
+        @RegisterExtension
+        static WireMockExtension wireMock = WireMockExtension.newInstance()
+                .options(wireMockConfig().dynamicPort())
+                .configureStaticDsl(true)
+                .build();
         
         @Test
         void when_apiConfigAndInMemoryConfigProvidersWithTwoMessages_expect_ok() {

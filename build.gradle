@@ -1,5 +1,5 @@
 plugins {
-	id 'org.springframework.boot' version '3.5.16'
+	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'java'
 	id 'com.diffplug.spotless' version '8.12.0'
@@ -20,9 +20,9 @@ repositories {
 
 dependencies {
 
-	implementation ('com.contentgrid.common:contentgrid-common-spring-boot-starter:0.1.5') {
+	implementation ('com.contentgrid.common:contentgrid-common-spring-boot-starter:0.2.1') {
 		capabilities {
-			requireFeature('spring-boot-3')
+			requireFeature('spring-boot-4')
 		}
 	}
 
@@ -31,6 +31,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-integration'
 	implementation 'org.springframework:spring-webflux'
 	implementation 'io.projectreactor.netty:reactor-netty'
+	implementation 'org.springframework.boot:spring-boot-starter-rabbitmq'
 	implementation 'org.springframework.integration:spring-integration-amqp'
 		
 	implementation 'com.nimbusds:nimbus-jose-jwt:10.11'	
@@ -40,11 +41,12 @@ dependencies {
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 	
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'io.projectreactor:reactor-test'
 	testImplementation 'org.springframework.integration:spring-integration-test'
-	testImplementation 'org.springframework.cloud:spring-cloud-starter-contract-stub-runner:4.3.4'
+	testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
 
-	implementation 'com.fasterxml.jackson.core:jackson-databind'
+	implementation 'tools.jackson.core:jackson-databind'
 
 }
 
@@ -64,6 +66,12 @@ bootBuildImage {
     def dockerImageRepo = "ghcr.io/xenit-eu/contentgrid-slingshot"
     imageName = "${dockerImageRepo}:${project.version}"
     tags = "${project.version}".endsWith('SNAPSHOT') ? [ "${dockerImageRepo}:SNAPSHOT" ] : null
+
+    // Budget for Netty's direct buffers while allowing explicit runtime JVM options to override the default.
+    environment.putAll([
+            'BPE_PREPEND_JAVA_TOOL_OPTIONS': '-XX:MaxDirectMemorySize=128M',
+            'BPE_DELIM_JAVA_TOOL_OPTIONS': ' '
+    ])
 
     docker {
         publishRegistry {
