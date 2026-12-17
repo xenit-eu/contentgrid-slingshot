@@ -46,7 +46,7 @@ dependencies {
 	testImplementation 'org.springframework.integration:spring-integration-test'
 	testImplementation 'org.wiremock:wiremock-standalone:3.13.2'
 
-	implementation 'com.fasterxml.jackson.core:jackson-databind'
+	implementation 'tools.jackson.core:jackson-databind'
 
 }
 

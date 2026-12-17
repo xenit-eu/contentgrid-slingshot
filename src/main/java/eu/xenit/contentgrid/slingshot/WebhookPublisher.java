@@ -1,6 +1,5 @@
 package eu.xenit.contentgrid.slingshot;
 
-import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,9 +9,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -56,7 +55,7 @@ public class WebhookPublisher {
 
     private final String userAgentHeaderValueWithVersion;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     public WebhookPublisher(JwtService jwtService, List<WebhookClientsProvider> providers,
             MeterRegistry meterRegistry, String slingshotVersion) {
@@ -207,12 +206,12 @@ public class WebhookPublisher {
         }
 
         // Create object node using Jackson
-        ObjectNode fingerprint = objectMapper.createObjectNode();
+        ObjectNode fingerprint = jsonMapper.createObjectNode();
         fingerprint.put("application_id", applicationId);
         fingerprint.put("deployment_id", deploymentId);
 
         //  Create originator node using Jackson
-        ObjectNode originatorNode = objectMapper.createObjectNode();
+        ObjectNode originatorNode = jsonMapper.createObjectNode();
         originatorNode.set("originator", fingerprint);
 
         return originatorNode;
@@ -220,8 +219,8 @@ public class WebhookPublisher {
 
     private ObjectNode parsePayload(String payload) {
         try {
-            return objectMapper.readValue(payload, ObjectNode.class);
-        } catch (IOException ex) {
+            return jsonMapper.readTree(payload).asObject();
+        } catch (JacksonException ex) {
             LOG.warn("payload is not a valid json, cannot convert to payload", ex);
             return null;
         }
@@ -229,8 +228,8 @@ public class WebhookPublisher {
 
     private String convertPayloadToString(ObjectNode payload) {
         try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException ex) {
+            return jsonMapper.writeValueAsString(payload);
+        } catch (JacksonException ex) {
             LOG.warn("payload is not a valid json, cannot convert to payload", ex);
             return null;
         }
