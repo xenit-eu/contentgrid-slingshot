@@ -349,10 +349,16 @@ public final class WebhookPublisherPublishingTest {
                     .expectNextMatches(result -> result.getStatusCode() == HttpStatus.OK)
                     .verifyComplete();
             
+            // the stub accepts both IDs, so check which one was sent: 3 messages abcd, 2 efgh, 2 endpoints each
+            verify(exactly(6), RequestPatternBuilder.newRequestPattern(RequestMethod.POST, urlPathEqualTo("/endpoint"))
+                    .withHeader(WebhookPublisher.CONTENTGRID_DEPLOYMENT_ID_HEADER_NAME, new EqualToPattern("abcd")));
+            verify(exactly(4), RequestPatternBuilder.newRequestPattern(RequestMethod.POST, urlPathEqualTo("/endpoint"))
+                    .withHeader(WebhookPublisher.CONTENTGRID_DEPLOYMENT_ID_HEADER_NAME, new EqualToPattern("efgh")));
+
             //Timer webhooksMetric = meterRegistry.find("webhooks").timer();
-            // metrics are tagged per deployment ID, so sum the counters of both deployments
             Counter failureApiConfigMetric = meterRegistry.find("api_config_lookups").tag("status", ConfigProviderStatus.FAILURE.getValue()).counter();
-            
+
+            // metrics are tagged per deployment ID, so sum the counters of both deployments
             Assertions.assertEquals(2, sumCounters(meterRegistry, "api_config_lookups", ConfigProviderStatus.SUCCESS.getValue()));
             Assertions.assertEquals(3, sumCounters(meterRegistry, "api_config_lookups", ConfigProviderStatus.CACHED.getValue()));
             Assertions.assertNull(failureApiConfigMetric);
