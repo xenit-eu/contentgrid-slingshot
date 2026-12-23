@@ -177,8 +177,9 @@ public interface WebhookClientsProvider {
                 return Collections.emptyList();
             }
 
-            if (deploymentIdClientsMap.containsKey(webhookConfigUrl)) {
-                List<WebClientEndpointsConfig> list = deploymentIdClientsMap.get(webhookConfigUrl);
+            String deploymentId = headers.get(MANDATORY_HEADERS.deployment_id.name());
+            if (deploymentIdClientsMap.containsKey(deploymentId)) {
+                List<WebClientEndpointsConfig> list = deploymentIdClientsMap.get(deploymentId);
                 recordApiConfigLookupCallMetric(ConfigProviderStatus.CACHED, headers);  
                 return list != null ? list : Collections.emptyList();
             }
@@ -197,7 +198,7 @@ public interface WebhookClientsProvider {
                                         .collect(Collectors.toList())))
                         .collect(Collectors.toList());
 
-                deploymentIdClientsMap.put(webhookConfigUrl, list);
+                deploymentIdClientsMap.put(deploymentId, list);
                 
                 recordApiConfigLookupCallMetric(ConfigProviderStatus.SUCCESS, headers);               
                 return list != null ? list : Collections.emptyList();

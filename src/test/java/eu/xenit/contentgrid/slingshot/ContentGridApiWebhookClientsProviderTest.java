@@ -73,7 +73,29 @@ public class ContentGridApiWebhookClientsProviderTest {
             
             // TODO add ContentGridApiWebhookClientsProvider method execution checks or metrics?
         }
-        
+
+        @Test
+        void when_twoDeploymentsShareWebhookConfigUrl_expect_configPerDeployment() {
+            String url = wireMock.baseUrl() + "/actuator/webhooks";
+            ContentGridApiWebhookClientsProvider provider = new ContentGridApiWebhookClientsProvider(new SimpleMeterRegistry());
+            Map<String, String> headersA = Map.of("deployment_id", "a", "webhookConfigUrl", url);
+            Map<String, String> headersB = Map.of("deployment_id", "b", "webhookConfigUrl", url);
+
+            stubConfigForDeployment("a");
+            Assertions.assertEquals("a", provider.getClients(headersA).get(0).getFilters().get("deployment_id"));
+
+            stubConfigForDeployment("b");
+            Assertions.assertEquals("b", provider.getClients(headersB).get(0).getFilters().get("deployment_id"));
+            // same deployment ID again => cached, the changed config is not retrieved
+            Assertions.assertEquals("a", provider.getClients(headersA).get(0).getFilters().get("deployment_id"));
+        }
+
+        void stubConfigForDeployment(String deploymentId) {
+            WebhookConfigResponse response = prepareResponse("");
+            response.getWebhooks().getClient().get(0).setFilter(Map.of("deployment_id", deploymentId));
+            stubFor(get(urlEqualTo("/actuator/webhooks")).willReturn(okForJson(response)));
+        }
+
         WebhookConfigResponse prepareResponse(String baseUrl) {
             WebhookClientConfig webhookClientConfig = new WebhookClientConfig();
             webhookClientConfig.setFilter(Map.of());

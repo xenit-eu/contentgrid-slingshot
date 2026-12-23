@@ -33,6 +33,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.matching.AnythingPattern;
 import com.github.tomakehurst.wiremock.matching.EqualToPattern;
+import com.github.tomakehurst.wiremock.matching.RegexPattern;
 
 import eu.xenit.contentgrid.slingshot.WebhookClientsProvider.ConfigProviderStatus;
 import eu.xenit.contentgrid.slingshot.WebhookClientsProvider.ContentGridApiWebhookClientsProvider;
@@ -45,6 +46,7 @@ import eu.xenit.contentgrid.slingshot.WebhookConfigurationProperties.WebhookJWKC
 import eu.xenit.contentgrid.slingshot.WebhookPublisher.PublishingFlux;
 import eu.xenit.contentgrid.slingshot.service.JwtService;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import reactor.test.StepVerifier;
 
@@ -267,12 +269,12 @@ public final class WebhookPublisherPublishingTest {
             
             String baseUrl = wireMock.baseUrl();
             
-            stubFor(get(urlEqualTo("/actuator/webhooks")).willReturn(okForJson(prepareResponse(baseUrl))));
-            stubFor(get(urlEqualTo("/actuator/webhooksOther")).willReturn(okForJson(prepareResponse(baseUrl))));
+            stubFor(get(urlEqualTo("/actuator/webhooks")).willReturn(okForJson(prepareResponse(baseUrl, "abcd"))));
+            stubFor(get(urlEqualTo("/actuator/webhooksOther")).willReturn(okForJson(prepareResponse(baseUrl, "efgh"))));
             
             stubFor(post(urlEqualTo("/endpoint"))
                     .withHeader(WebhookPublisher.CONTENTGRID_APPLICATION_ID_HEADER_NAME, new EqualToPattern("app1")) 
-                    .withHeader(WebhookPublisher.CONTENTGRID_DEPLOYMENT_ID_HEADER_NAME, new EqualToPattern("abcd"))
+                    .withHeader(WebhookPublisher.CONTENTGRID_DEPLOYMENT_ID_HEADER_NAME, new RegexPattern("abcd|efgh"))
                     .withHeader(WebhookPublisher.CONTENTGRID_TOKEN_HEADER_NAME, new AnythingPattern())
                     .withHeader(HttpHeaders.USER_AGENT, new EqualToPattern(publisher.getUserAgentHeaderValueWithVersion()))
                     .withHeader(HttpHeaders.CONTENT_TYPE, new EqualToPattern(MediaType.APPLICATION_JSON_VALUE))
@@ -304,7 +306,7 @@ public final class WebhookPublisherPublishingTest {
                     .verifyComplete();
             
             PublishingFlux fluxData3 = publisher.publishingFlux(
-                    Map.of("application_id", "app1", "deployment_id", "abcd",  "entity", "case", "trigger", "create", 
+                    Map.of("application_id", "app1", "deployment_id", "efgh",  "entity", "case", "trigger", "create", 
                             "version", "v1", "webhookConfigUrl", baseUrl+"/actuator/webhooksOther"),
                     "payload_test");
             Assertions.assertEquals(2, fluxData3.getSize());
@@ -328,7 +330,7 @@ public final class WebhookPublisherPublishingTest {
                     .verifyComplete();
             
             PublishingFlux fluxData5 = publisher.publishingFlux(
-                    Map.of("deployment_id", "abcd",  "entity", "case", "trigger", "create", 
+                    Map.of("deployment_id", "efgh",  "entity", "case", "trigger", "create", 
                             "version", "v1", "webhookConfigUrl", baseUrl+"/actuator/webhooksOther"),
                     "payload_test");
             Assertions.assertEquals(0, fluxData5.getSize());
@@ -336,7 +338,7 @@ public final class WebhookPublisherPublishingTest {
             StepVerifier.create(fluxData5.getFlux()).verifyComplete();
             
             PublishingFlux fluxData6 = publisher.publishingFlux(
-                    Map.of("application_id", "app1", "deployment_id", "abcd",  "entity", "case", "trigger", "create", 
+                    Map.of("application_id", "app1", "deployment_id", "efgh",  "entity", "case", "trigger", "create", 
                            "webhookConfigUrl", baseUrl+"/actuator/webhooksOther"),
                     "payload_test");
             Assertions.assertEquals(2, fluxData6.getSize());
@@ -348,15 +350,13 @@ public final class WebhookPublisherPublishingTest {
                     .verifyComplete();
             
             //Timer webhooksMetric = meterRegistry.find("webhooks").timer();
-            Counter messagesMetric = meterRegistry.find("messages").counter();            
-            Counter successApiConfigMetric = meterRegistry.find("api_config_lookups").tag("status", ConfigProviderStatus.SUCCESS.getValue()).counter();
-            Counter cachedApiConfigMetric = meterRegistry.find("api_config_lookups").tag("status", ConfigProviderStatus.CACHED.getValue()).counter();
+            // metrics are tagged per deployment ID, so sum the counters of both deployments
             Counter failureApiConfigMetric = meterRegistry.find("api_config_lookups").tag("status", ConfigProviderStatus.FAILURE.getValue()).counter();
             
-            Assertions.assertEquals(2, successApiConfigMetric.count());
-            Assertions.assertEquals(3, cachedApiConfigMetric.count());
+            Assertions.assertEquals(2, sumCounters(meterRegistry, "api_config_lookups", ConfigProviderStatus.SUCCESS.getValue()));
+            Assertions.assertEquals(3, sumCounters(meterRegistry, "api_config_lookups", ConfigProviderStatus.CACHED.getValue()));
             Assertions.assertNull(failureApiConfigMetric);
-            Assertions.assertEquals(5, messagesMetric.count());
+            Assertions.assertEquals(5, sumCounters(meterRegistry, "messages", WebhookPublisher.MessageReceivedStatus.VALID.name()));
         }
     }
     
@@ -445,16 +445,20 @@ public final class WebhookPublisherPublishingTest {
         }
     }
     
-    WebhookConfigResponse prepareResponse(String baseUrl) {
+    double sumCounters(MeterRegistry meterRegistry, String name, String status) {
+        return meterRegistry.find(name).tag("status", status).counters().stream().mapToDouble(Counter::count).sum();
+    }
+
+    WebhookConfigResponse prepareResponse(String baseUrl, String deploymentId) {
         WebhookClientConfig webhookClientConfig = new WebhookClientConfig();
-        webhookClientConfig.setFilter((Map.of("application_id", "app1", "deployment_id", "abcd", "entity", "case", "trigger", "create")));
+        webhookClientConfig.setFilter((Map.of("application_id", "app1", "deployment_id", deploymentId, "entity", "case", "trigger", "create")));
         
         WebhookClientEndpointConfig webhookClientEndpointConfig = new WebhookClientEndpointConfig();
         webhookClientEndpointConfig.setUri(URI.create(baseUrl+ "/endpoint"));
         webhookClientConfig.setEndpoints(List.of(webhookClientEndpointConfig));
         
         WebhookClientConfig webhookClientConfig2 = new WebhookClientConfig();
-        webhookClientConfig2.setFilter((Map.of("application_id", "app1", "deployment_id", "abcd", "entity", "case", "trigger", "create")));
+        webhookClientConfig2.setFilter((Map.of("application_id", "app1", "deployment_id", deploymentId, "entity", "case", "trigger", "create")));
         
         WebhookClientEndpointConfig webhookClientEndpointConfig2 = new WebhookClientEndpointConfig();
         webhookClientEndpointConfig2.setUri(URI.create(baseUrl+ "/endpoint"));
